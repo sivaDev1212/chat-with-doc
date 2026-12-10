@@ -28,7 +28,9 @@ export async function runMigrations(options: MigrationOptions = {}): Promise<voi
 
   const pool = new Pool({ connectionString: migratorUrl });
   const client = await pool.connect();
+  const MIGRATION_LOCK_ID = 72491032;
   try {
+    await client.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK_ID]);
     await client.query("BEGIN");
     await client.query("SELECT set_config('app.tmp_app_user_pw', $1, true)", [appUserPassword]);
     await client.query(`
@@ -88,6 +90,7 @@ export async function runMigrations(options: MigrationOptions = {}): Promise<voi
     }
     throw err;
   } finally {
+    await client.query("SELECT pg_advisory_unlock($1)", [MIGRATION_LOCK_ID]).catch(() => undefined);
     client.release();
     await pool.end();
   }

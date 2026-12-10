@@ -61,9 +61,31 @@ export const DocumentSummarySchema = z.object({
   updatedAt: z.string()
 });
 
+export const DocumentPageStatusSchema = z.object({
+  pageNumber: z.number().int().positive(),
+  verificationStatus: PageVerificationStatusSchema,
+  mismatchDetails: z
+    .object({
+      missingInTextLayer: z.array(z.string()),
+      missingInMarkdown: z.array(z.string())
+    })
+    .nullable()
+});
+
+export const UploadConflictResponseSchema = z.object({
+  code: z.literal("SIMILAR_DOCUMENT_EXISTS"),
+  prompt: z.string(),
+  match: z.object({
+    id: z.string().uuid(),
+    filename: z.string()
+  })
+});
+
 export type SignupRequest = z.infer<typeof SignupRequestSchema>;
 export type LoginRequest = z.infer<typeof LoginRequestSchema>;
 export type UserDto = z.infer<typeof UserDtoSchema>;
 export type VersionStatus = z.infer<typeof VersionStatusSchema>;
 export type PageVerificationStatus = z.infer<typeof PageVerificationStatusSchema>;
 export type DocumentSummary = z.infer<typeof DocumentSummarySchema>;
+export type DocumentPageStatus = z.infer<typeof DocumentPageStatusSchema>;
+export type UploadConflictResponse = z.infer<typeof UploadConflictResponseSchema>;

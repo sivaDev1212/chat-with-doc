@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import type { UserDto } from "@chat-with-doc/shared";
+import { DocumentLibrary } from "@/components/DocumentLibrary";
 
 interface AuthResponse {
   user?: UserDto;
@@ -188,13 +189,9 @@ export default function HomePage() {
         </button>
       </header>
 
-      <section className="mt-8 rounded-xl border border-slate-200 bg-white p-6">
-        <h2 className="text-base font-medium text-slate-900">Workspace Ready (Phase 1)</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Authentication and tenant-isolated storage are active. Document upload, ingestion, and
-          grounded Q&amp;A will appear here in Phases 2 and 3.
-        </p>
-      </section>
+      <div className="mt-6 space-y-6">
+        <DocumentLibrary />
+      </div>
     </main>
   );
 }

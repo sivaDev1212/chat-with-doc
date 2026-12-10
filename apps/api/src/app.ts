@@ -41,7 +41,7 @@ export function createApp({ pool, env, logger, rateLimitConfig }: AppDependencie
   );
 
   app.use("/api/auth", createAuthRouter(pool, env, requireAuth, authLimiter, apiLimiter));
-  app.use("/api/documents", apiLimiter, createDocumentsRouter(pool, requireAuth));
+  app.use("/api/documents", apiLimiter, createDocumentsRouter(pool, env, requireAuth));
 
   app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     logger.error(

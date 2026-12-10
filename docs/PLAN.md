@@ -199,7 +199,42 @@ apps/api/worker (separate process/container)
 
 ---
 
-## 6. Phases & Hour Estimates (48-Hour Budget)
+## 6. Invariant Enforcement & Test Matrix
+
+Every invariant in `AGENTS.md` maps directly to enforcing module(s) and automated test(s):
+
+| Invariant | Enforcing File(s) / Module(s) | Proving Test(s) |
+|---|---|---|
+| **1a. `owner_id` + `FORCE RLS` (`app_user`, `SET LOCAL`)** | `apps/api/src/db/migrations/001_init.sql`, `apps/api/src/db/pool.ts` (`withUserDb`), `apps/api/src/repositories/{documents,chunks,conversations}.ts` | `apps/api/tests/integration/rls-isolation.test.ts` (direct `app_user` SQL without/wrong `app.current_user_id` returns 0 rows; User B cannot list, read, search, download, replace, or delete User A's rows even with exact UUIDs) |
+| **1b. Never log doc text, bytes, questions, answers** | `apps/api/src/lib/logger.ts` (allowlisted metadata + redaction), route/worker call sites | `apps/api/tests/unit/logger.test.ts` (captures log stream during upload/chat/ingestion; asserts doc text, bytes, question, and answer never appear) |
+| **2a. Structured claims + deterministic checks + 2nd LLM verifier + drop/refusal + no pre-verify stream** | `packages/shared/src/verification.ts`, `apps/api/src/services/chat.ts`, `apps/api/src/routes/chat.ts` | `packages/shared/tests/verification.test.ts`, `apps/api/tests/integration/chat-grounding.test.ts` (unretrieved chunk, non-verbatim quote, numeric mismatch, unsupported claim -> dropped or refused with `"I couldn't find this in your documents"` + closest passages; single JSON response) |
+| **2b. Citations (doc name, page, quote, PDF `#page=N`) & contradictions** | `apps/api/src/services/chat.ts`, `apps/web/src/components/ChatPanel.tsx`, `apps/web/src/components/PdfViewerDrawer.tsx` | `apps/api/tests/integration/chat-grounding.test.ts` (contradicting sources return both claims + citations), `apps/web/tests/citations-render.test.tsx` (verifies doc name, page, quote, `#page=N` viewer target) |
+| **3a. Allowed types (PDF, TXT, MD via ext + magic bytes/UTF-8)** | `apps/api/src/lib/file-validation.ts` | `apps/api/tests/unit/file-validation.test.ts` (rejects `.html`/`.docx`/`.exe`, spoofed `.pdf` without `%PDF-`, invalid UTF-8/NUL bytes) |
+| **3b. Page-by-page PDF transcription + `pdfjs-dist` number cross-check + unverified/failed visibility** | `apps/api/src/services/pdf-extractor.ts`, `packages/shared/src/number-check.ts`, `apps/api/src/worker.ts`, `apps/web/src/components/DocumentList.tsx` | `packages/shared/tests/number-check.test.ts`, `apps/api/tests/integration/ingestion-pdf.test.ts` (flags empty text layer as `scanned_unverified`, mismatched numbers as `number_mismatch`, mid-batch error as `failed` with 0 indexed chunks) |
+| **3c. Structure/table chunking (no split row; repeat headers & units)** | `packages/shared/src/chunker.ts` | `packages/shared/tests/chunker.test.ts` (multi-page Markdown table with units -> every chunk keeps intact rows and repeats header + separator + units) |
+| **3d. Hybrid retrieval (exact cosine + FTS + RRF over active ready version)** | `apps/api/src/repositories/chunks.ts` (`hybridSearchChunks`) | `apps/api/tests/integration/retrieval.test.ts` (verifies exact vector + FTS RRF merge and excludes inactive/non-ready versions) |
+| **4. Versions (similar-name prompt, immediate replace exclusion, outdated badge, no old answers as evidence)** | `packages/shared/src/filename.ts`, `apps/api/src/routes/documents.ts`, `apps/api/src/repositories/documents.ts`, `apps/api/src/services/chat.ts`, `apps/web/src/components/ReplacePromptModal.tsx` | `apps/api/tests/integration/versioning.test.ts` (409 similarity prompt; replace sets v1 `is_active = false` immediately even while v2 is `queued`/`failed`; v1 excluded from search; prior v1-citing messages flagged `is_outdated = true`; old answers excluded from prompt) |
+| **5. Transactional deletion + worker `FOR UPDATE` + in-flight answer re-check** | `apps/api/src/repositories/documents.ts` (`deleteDocumentCascade`), `apps/api/src/worker.ts`, `apps/api/src/services/chat.ts` | `apps/api/tests/integration/deletion.test.ts` (queries **all** tables—`documents`, `document_versions`, `document_blobs`, `document_pages`, `chunks`, `ingestion_jobs`, `messages` [assistant], `message_citations`—asserting 0 rows; concurrency tests prove in-flight worker/chat cannot resurrect or persist deleted docs) |
+| **6. Untrusted docs (zero tools, safe React rendering, white-text PDF injection)** | `apps/api/src/providers/gemini.ts`, `apps/web/src/components/ChatPanel.tsx`, `eval/fixtures/` | `apps/api/tests/integration/prompt-injection.test.ts`, `eval/run-eval.ts` (visible + hidden white-text injection PDF), `apps/web/tests/safe-render.test.tsx` (HTML/script/img/link payloads render as inert plain text) |
+| **7. Public sign-up rate limits, upload caps, zero secrets + `.env.example`** | `apps/api/src/middleware/rate-limit.ts`, `apps/api/src/config/limits.ts`, `.gitignore`, `.env.example` | `apps/api/tests/integration/limits.test.ts` (rate-limit `429`, >15 MB, >50 pages, >20 docs rejected) + repo env-check test verifying `.env.example` parity |
+
+---
+
+## 7. Three Riskiest Assumptions & Early Tests
+
+1. **Gemini PDF transcription + `pdfjs-dist` number cross-checking on real multi-table PDFs (accuracy, format drift, and 429 rate limits)**
+   - *Risk*: Real PDFs split numbers across spans or format values differently (`$1,500.00` vs `1500`), causing false-positive `number_mismatch` flags, while batch multimodal calls can hit Gemini RPM limits or `pdfjs-dist` Node worker bundling issues.
+   - *Early test*: At the start of **Phase 2 (before building any UI)**, run an isolated Dockerized spike test on a 10-page multi-table PDF + scanned/mismatched fixture using real `pdfjs-dist` + `pdf-lib` + `GeminiProvider` to tune numeric canonicalization, confirm `pdfjs-dist` Node compatibility, and measure batch latency/429 backoff.
+2. **Double-verified grounding (`verbatim quote` + `numbers in quote` + `2nd LLM verifier`) causing excessive false refusals**
+   - *Risk*: Slight model paraphrasing (`25%` vs `twenty-five percent`, whitespace differences, or multi-row table claims) will cause deterministic verification to drop valid claims and over-refuse with `"I couldn't find this in your documents"`.
+   - *Early test*: Immediately upon implementing `packages/shared/src/verification.ts` and `GeminiProvider` in **early Phase 3 (before Chat UI)**, run a 10-question real-Gemini smoke harness across tables and contracts to measure wrong-answer vs false-refusal rates and refine prompt formatting + deterministic whitespace normalization.
+3. **Cross-container RLS + `argon2` native build + Next.js proxy (`120s` timeout, `httpOnly` cookies, PDF `Range` streaming)**
+   - *Risk*: `app_migrator` vs `app_user` privileges, `argon2` native compilation on Node 22, Next.js `rewrites()` timing out at 30s or dropping `Origin`/`X-Forwarded-For`, or browser PDF `#page=N` failing over authenticated routes may only surface when all containers run together.
+   - *Early test*: At the end of **Phase 1 (Hour ~9)**, run `docker compose up --build` and execute the full `app_user` RLS integration suite plus an end-to-end Next.js -> Express cookie/CSRF/proxy smoke test before starting Phase 2.
+
+---
+
+## 8. Phases & Hour Estimates (Total: 48.0 Hours)
 
 | Phase | Scope | Est. Hours |
 |---|---|---|
@@ -210,10 +245,17 @@ apps/api/worker (separate process/container)
 | **4. Evaluation (`pnpm eval`) & Hardening** | Generate/commit eval PDFs (long tables, v1/v2 contracts, white-text injection, scanned/unanswerable), `pnpm eval` reporting `correct / wrong / refused`, drive `wrong` to 0 | 7.0h |
 | **5. Clean-Clone, README & Polish** | Fresh clone `docker compose up` verification, candid `README.md`, demo prep, final full check | 5.5h |
 | **Buffer** | Unforeseen debugging / API rate-limit tuning (Checkpoint at **Hour 30**) | 4.0h |
+| **Total** | **44.0h planned implementation + 4.0h buffer** | **48.0h** |
+
+### Cut Priority If Behind Schedule (Checkpoint at Hour 30 — Never Cut an Invariant)
+1. **UI polish & convenience**: Cut multi-conversation sidebar/renaming (keep single thread + "New Chat"), custom PDF drawer styling (use direct inline `<iframe>` / new-tab `#page=N`), search bars, and drag-and-drop animations.
+2. **Native `argon2` troubleshooting**: If `argon2` native build costs >30 min in Docker, swap immediately to Node built-in `crypto.scrypt`.
+3. **Fuzzy filename similarity**: Cut Levenshtein matching and keep normalized exact + version-suffix stripping (`_v2`, `(1)`) for `"Is this a new version?"` plus the explicit Replace button.
+4. **Separate worker container**: If container orchestration stalls, run the worker entrypoint as a second managed child process/service sharing the API image rather than debugging extra Docker config.
 
 ---
 
-## 7. What We Cut (Explicitly Out of Scope)
+## 9. What We Cut (Explicitly Out of Scope)
 - **File formats beyond PDF/TXT/MD** (no DOCX, XLSX, CSV, HTML, URLs).
 - **OCR engine (Tesseract)** for scanned PDFs (we still transcribe visually via Gemini, flag scanned pages as `unverified`, and warn users).
 - **Streaming unverified tokens** (violates groundedness invariant).

@@ -1,0 +1,105 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-chat_with_doc}
+      POSTGRES_USER: ${POSTGRES_USER:-app_migrator}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_migrator_pw}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-app_migrator} -d ${POSTGRES_DB:-chat_with_doc}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    command: ["node", "apps/api/dist/db/migrate.js"]
+    restart: "no"
+    environment:
+      MIGRATOR_DATABASE_URL: postgres://${POSTGRES_USER:-app_migrator}:${POSTGRES_PASSWORD:-change_me_migrator_pw}@postgres:5432/${POSTGRES_DB:-chat_with_doc}
+      APP_USER_PASSWORD: ${APP_USER_PASSWORD:-change_me_app_user_pw}
+      EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-768}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    command: ["node", "apps/api/dist/server.js"]
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      API_PORT: 4000
+      DATABASE_URL: postgres://app_user:${APP_USER_PASSWORD:-change_me_app_user_pw}@postgres:5432/${POSTGRES_DB:-chat_with_doc}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-168}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_TRANSCRIBE_MODEL: ${GEMINI_TRANSCRIBE_MODEL:-gemini-2.5-flash}
+      GEMINI_ANSWER_MODEL: ${GEMINI_ANSWER_MODEL:-gemini-2.5-flash}
+      GEMINI_VERIFY_MODEL: ${GEMINI_VERIFY_MODEL:-gemini-2.5-flash}
+      GEMINI_EMBED_MODEL: ${GEMINI_EMBED_MODEL:-text-embedding-004}
+      EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-768}
+      MAX_FILE_SIZE_BYTES: ${MAX_FILE_SIZE_BYTES:-15728640}
+      MAX_PDF_PAGES: ${MAX_PDF_PAGES:-50}
+      MAX_DOCS_PER_USER: ${MAX_DOCS_PER_USER:-20}
+    ports:
+      - "4000:4000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://localhost:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    command: ["node", "apps/api/dist/worker.js"]
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://app_user:${APP_USER_PASSWORD:-change_me_app_user_pw}@postgres:5432/${POSTGRES_DB:-chat_with_doc}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_TRANSCRIBE_MODEL: ${GEMINI_TRANSCRIBE_MODEL:-gemini-2.5-flash}
+      GEMINI_EMBED_MODEL: ${GEMINI_EMBED_MODEL:-text-embedding-004}
+      EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-768}
+      PDF_TRANSCRIBE_BATCH_PAGES: ${PDF_TRANSCRIBE_BATCH_PAGES:-4}
+      MAX_PDF_PAGES: ${MAX_PDF_PAGES:-50}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        API_INTERNAL_URL: http://api:4000
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      API_INTERNAL_URL: http://api:4000
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:

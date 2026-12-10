@@ -1,0 +1,23 @@
+{
+  "name": "chat-with-doc",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build": "corepack pnpm -r --sort build",
+    "typecheck": "corepack pnpm -r typecheck",
+    "lint": "corepack pnpm -r lint",
+    "test": "corepack pnpm --filter @chat-with-doc/shared test && corepack pnpm --filter @chat-with-doc/api test && corepack pnpm --filter @chat-with-doc/web test",
+    "eval": "corepack pnpm --filter @chat-with-doc/api eval"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.18.0",
+    "eslint": "^9.18.0",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.20.0",
+    "vitest": "^3.0.4"
+  }
+}

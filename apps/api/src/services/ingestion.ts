@@ -7,6 +7,7 @@ import {
 import type { AppEnv } from "../config/env.js";
 import { withUserDb } from "../db/pool.js";
 import { logger } from "../lib/logger.js";
+import { extractSafeErrorInfo } from "../lib/safe-error.js";
 import type { ModelProvider } from "../providers/model-provider.js";
 import {
   inspectAndExtractPdfTextLayers,
@@ -52,19 +53,6 @@ interface ProcessedPage {
 
 function toVectorLiteral(vec: readonly number[]): string {
   return `[${vec.join(",")}]`;
-}
-
-function sanitizeErrorMessage(err: unknown): string {
-  if (err instanceof PdfProcessingError) {
-    return err.message;
-  }
-  if (err instanceof Error) {
-    // Keep only safe operational error names/short messages without document text
-    if (/timeout|rate|429|503|empty transcription|missing transcription/i.test(err.message)) {
-      return "Model provider failed during document transcription";
-    }
-  }
-  return "Document processing failed";
 }
 
 export async function processIngestionJob(
@@ -305,9 +293,8 @@ export async function processIngestionJob(
       chunkCount: structuredChunks.length
     };
   } catch (err) {
-    const safeMessage = sanitizeErrorMessage(err);
-    const permanent = err instanceof PdfProcessingError;
-    const shouldFail = permanent || job.attempts >= job.max_attempts;
+    const safeError = extractSafeErrorInfo(err);
+    const shouldFail = safeError.isPermanent || job.attempts >= job.max_attempts;
 
     await withUserDb(pool, job.owner_id, async (client) => {
       const versionLock = await client.query<{ status: string }>(
@@ -327,13 +314,13 @@ export async function processIngestionJob(
           `UPDATE document_versions
            SET status = 'failed', is_active = false, error_message = $3
            WHERE owner_id = $1 AND id = $2`,
-          [job.owner_id, job.version_id, safeMessage]
+          [job.owner_id, job.version_id, safeError.userMessage]
         );
         await client.query(
           `UPDATE ingestion_jobs
            SET status = 'failed', lease_expires_at = NULL, last_error = $3, updated_at = now()
            WHERE owner_id = $1 AND id = $2`,
-          [job.owner_id, job.job_id, safeMessage]
+          [job.owner_id, job.job_id, safeError.userMessage]
         );
       } else {
         await client.query(
@@ -346,7 +333,7 @@ export async function processIngestionJob(
           `UPDATE ingestion_jobs
            SET status = 'queued', lease_expires_at = NULL, last_error = $3, updated_at = now()
            WHERE owner_id = $1 AND id = $2`,
-          [job.owner_id, job.job_id, safeMessage]
+          [job.owner_id, job.job_id, safeError.userMessage]
         );
       }
     });
@@ -356,7 +343,10 @@ export async function processIngestionJob(
         jobId: job.job_id,
         versionId: job.version_id,
         shouldFail,
-        errorCode: err instanceof PdfProcessingError ? err.code : "processing_error"
+        errorCode: err instanceof PdfProcessingError ? err.code : "processing_error",
+        errorClass: safeError.errorClass,
+        providerStatus: safeError.providerStatus,
+        sanitizedMessage: safeError.sanitizedMessage
       },
       "Ingestion job error"
     );

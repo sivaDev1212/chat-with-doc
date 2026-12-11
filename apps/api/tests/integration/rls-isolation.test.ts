@@ -3,32 +3,18 @@ import type { Pool } from "pg";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../../src/app.js";
-import { loadEnv } from "../../src/config/env.js";
-import { runMigrations } from "../../src/db/migrate.js";
 import { createDbPool, withUserDb } from "../../src/db/pool.js";
 import { createLogger } from "../../src/lib/logger.js";
+import { getTestEnv } from "./test-db.js";
 
 const ORIGIN = "http://localhost:3000";
 
 describe("Postgres RLS, auth, and cross-tenant isolation", () => {
-  const env = loadEnv({
-    ...process.env,
-    NODE_ENV: "test",
-    MIGRATOR_DATABASE_URL:
-      process.env.MIGRATOR_DATABASE_URL ??
-      "postgres://app_migrator:change_me_migrator_pw@localhost:5432/chat_with_doc",
-    ALLOWED_ORIGINS: ORIGIN,
-    LOG_LEVEL: "silent"
-  });
+  const env = getTestEnv();
 
   let pool: Pool;
 
-  beforeAll(async () => {
-    await runMigrations({
-      migratorDatabaseUrl: env.MIGRATOR_DATABASE_URL ?? env.DATABASE_URL,
-      appUserPassword: env.APP_USER_PASSWORD,
-      embeddingDimensions: env.EMBEDDING_DIMENSIONS
-    });
+  beforeAll(() => {
     pool = createDbPool(env.DATABASE_URL);
   });
 

@@ -12,3 +12,9 @@ Real bugs, wrong APIs, or false assumptions caught during development, how they 
 - **How caught**: Running `docker compose up --build` booted `migrate` and `postgres`, then `api-1` crashed with `ERR_MODULE_NOT_FOUND: Cannot find package 'zod' imported from /app/packages/shared/dist/schemas.js` and `worker-1` crashed on an unhandled idle client disconnect.
 - **Fix**: Added `COPY --from=build /app/packages/shared/node_modules ./packages/shared/node_modules` to both Dockerfiles and attached a `pool.on("error")` handler in `apps/api/src/db/pool.ts`.
 
+## 2026-12-11 — Invalid default `text-embedding-004` model, opaque worker error logs, and tests sharing dev DB/queue
+- **What happened**: Defaulted `GEMINI_EMBED_MODEL` to `text-embedding-004` without verifying against the live Gemini API, logged only `"processing_error"` in `ingestion.ts` without error class/HTTP status/sanitized message, ran Vitest integration tests against the dev `chat_with_doc` database and queue, and executed `ALTER ROLE app_user` unconditionally on every migration call.
+- **How caught**: Live PDF ingestion in Docker failed (`404 NOT_FOUND` on `models/text-embedding-004` + stale container env with placeholder key); worker logs omitted the HTTP 400/404 status and class; `worker-1` dequeued test jobs (`doc3.txt`) from the shared dev DB; and Postgres logged `ERROR: tuple concurrently updated` on `ALTER ROLE app_user` during parallel Vitest runs.
+- **Fix**: Updated `GEMINI_EMBED_MODEL` default to `gemini-embedding-001` (verified against Gemini `models.list()`), added `extractSafeErrorInfo` in `apps/api/src/lib/safe-error.ts` logging `errorClass`, `providerStatus`, and key-scrubbed `sanitizedMessage`, isolated tests to `chat_with_doc_test` via `apps/api/vitest.config.ts` and `tests/global-setup.ts`, and guarded `app_user` role creation in `apps/api/src/db/migrate.ts` (`EXCEPTION WHEN duplicate_object` + skipping `ALTER ROLE` in test migrations).
+
+

@@ -10,6 +10,7 @@ export interface MigrationOptions {
   appUserPassword?: string;
   embeddingDimensions?: number;
   migrationsDir?: string;
+  syncAppUserRole?: boolean;
 }
 
 export async function runMigrations(options: MigrationOptions = {}): Promise<void> {
@@ -18,6 +19,7 @@ export async function runMigrations(options: MigrationOptions = {}): Promise<voi
     options.migratorDatabaseUrl ?? env.MIGRATOR_DATABASE_URL ?? env.DATABASE_URL;
   const appUserPassword = options.appUserPassword ?? env.APP_USER_PASSWORD;
   const embeddingDimensions = options.embeddingDimensions ?? env.EMBEDDING_DIMENSIONS;
+  const syncAppUserRole = options.syncAppUserRole ?? true;
 
   if (!Number.isInteger(embeddingDimensions) || embeddingDimensions <= 0) {
     throw new Error("EMBEDDING_DIMENSIONS must be a positive integer");
@@ -33,22 +35,28 @@ export async function runMigrations(options: MigrationOptions = {}): Promise<voi
     await client.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK_ID]);
     await client.query("BEGIN");
     await client.query("SELECT set_config('app.tmp_app_user_pw', $1, true)", [appUserPassword]);
-    await client.query(`
+    await client.query(
+      `
       DO $$
       BEGIN
         IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_user') THEN
-          EXECUTE format(
-            'CREATE ROLE app_user LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT',
-            current_setting('app.tmp_app_user_pw')
-          );
-        ELSE
+          BEGIN
+            EXECUTE format(
+              'CREATE ROLE app_user LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT',
+              current_setting('app.tmp_app_user_pw')
+            );
+          EXCEPTION
+            WHEN duplicate_object THEN NULL;
+          END;
+        ELSIF $1::boolean THEN
           EXECUTE format(
             'ALTER ROLE app_user WITH LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT',
             current_setting('app.tmp_app_user_pw')
           );
         END IF;
       END $$;
-    `);
+    `.replace("$1::boolean", syncAppUserRole ? "true" : "false")
+    );
     await client.query(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
         filename text PRIMARY KEY,

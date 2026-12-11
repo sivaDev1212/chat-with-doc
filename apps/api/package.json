@@ -9,7 +9,7 @@
     "worker": "tsx src/worker.ts",
     "migrate": "tsx src/db/migrate.ts",
     "typecheck": "tsc -p tsconfig.eslint.json --noEmit",
-    "lint": "eslint src tests",
+    "lint": "eslint src tests vitest.config.ts",
     "test": "vitest run",
     "eval": "echo \"Eval harness implemented in Phase 4\""
   },

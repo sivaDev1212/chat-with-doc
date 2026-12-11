@@ -63,7 +63,14 @@ async function pollOnce(): Promise<boolean> {
 }
 
 async function main(): Promise<void> {
-  logger.info("Ingestion worker started");
+  logger.info(
+    {
+      hasApiKey: Boolean(env.GEMINI_API_KEY),
+      transcribeModel: env.GEMINI_TRANSCRIBE_MODEL,
+      embedModel: env.GEMINI_EMBED_MODEL
+    },
+    "Ingestion worker started"
+  );
   while (running) {
     try {
       const processed = await pollOnce();

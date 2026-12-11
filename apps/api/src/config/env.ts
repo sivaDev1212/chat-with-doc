@@ -20,7 +20,7 @@ const EnvSchema = z.object({
   GEMINI_TRANSCRIBE_MODEL: z.string().default("gemini-2.5-flash"),
   GEMINI_ANSWER_MODEL: z.string().default("gemini-2.5-flash"),
   GEMINI_VERIFY_MODEL: z.string().default("gemini-2.5-flash"),
-  GEMINI_EMBED_MODEL: z.string().default("text-embedding-004"),
+  GEMINI_EMBED_MODEL: z.string().default("gemini-embedding-001"),
   EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(768),
   PDF_TRANSCRIBE_BATCH_PAGES: z.coerce.number().int().min(1).max(10).default(4),
   MAX_FILE_SIZE_BYTES: z.coerce.number().int().positive().default(15 * 1024 * 1024),

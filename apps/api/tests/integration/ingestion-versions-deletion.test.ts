@@ -4,12 +4,11 @@ import { Pool } from "pg";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../../src/app.js";
-import { loadEnv } from "../../src/config/env.js";
-import { runMigrations } from "../../src/db/migrate.js";
 import { createDbPool, withUserDb } from "../../src/db/pool.js";
 import { createLogger } from "../../src/lib/logger.js";
 import { MockModelProvider } from "../../src/providers/mock.js";
 import { type ClaimedIngestionJob, processIngestionJob } from "../../src/services/ingestion.js";
+import { getTestEnv } from "./test-db.js";
 
 const ORIGIN = "http://localhost:3000";
 
@@ -71,14 +70,7 @@ async function signupUser(app: ReturnType<typeof createApp>) {
 }
 
 describe("Phase 2: upload, ingestion, versions, limits, corrupt PDFs, and deletion races", () => {
-  const env = loadEnv({
-    ...process.env,
-    NODE_ENV: "test",
-    MIGRATOR_DATABASE_URL:
-      process.env.MIGRATOR_DATABASE_URL ??
-      "postgres://app_migrator:change_me_migrator_pw@localhost:5432/chat_with_doc",
-    ALLOWED_ORIGINS: ORIGIN,
-    LOG_LEVEL: "silent",
+  const env = getTestEnv({
     MAX_FILE_SIZE_BYTES: String(256 * 1024),
     MAX_PDF_PAGES: "4",
     MAX_DOCS_PER_USER: "3",
@@ -88,12 +80,7 @@ describe("Phase 2: upload, ingestion, versions, limits, corrupt PDFs, and deleti
   let pool: Pool;
   let adminPool: Pool;
 
-  beforeAll(async () => {
-    await runMigrations({
-      migratorDatabaseUrl: env.MIGRATOR_DATABASE_URL,
-      appUserPassword: env.APP_USER_PASSWORD,
-      embeddingDimensions: env.EMBEDDING_DIMENSIONS
-    });
+  beforeAll(() => {
     pool = createDbPool(env.DATABASE_URL);
     adminPool = new Pool({ connectionString: env.MIGRATOR_DATABASE_URL });
   });

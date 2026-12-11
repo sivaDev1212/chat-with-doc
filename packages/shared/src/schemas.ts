@@ -3,6 +3,7 @@ import { z } from "zod";
 export const DEFAULT_MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024;
 export const DEFAULT_MAX_PDF_PAGES = 50;
 export const DEFAULT_MAX_DOCS_PER_USER = 20;
+export const REFUSAL_MESSAGE = "I couldn't find this in your documents";
 
 export const EmailSchema = z
   .string()
@@ -81,6 +82,72 @@ export const UploadConflictResponseSchema = z.object({
   })
 });
 
+export const RawModelClaimSchema = z.object({
+  text: z.string().min(1),
+  chunkIds: z.array(z.string().uuid()).min(1),
+  quote: z.string().min(1)
+});
+
+export const AnswerGenerationOutputSchema = z.object({
+  claims: z.array(RawModelClaimSchema),
+  insufficientEvidence: z.boolean().optional(),
+  hasContradiction: z.boolean().optional()
+});
+
+export const ClaimVerificationVerdictSchema = z.object({
+  claimIndex: z.number().int().nonnegative(),
+  verdict: z.enum(["supported", "unsupported", "misleading"]),
+  reason: z.string()
+});
+
+export const VerifiedCitationDtoSchema = z.object({
+  documentId: z.string().uuid(),
+  documentName: z.string(),
+  versionId: z.string().uuid(),
+  chunkId: z.string().uuid(),
+  pageNumber: z.number().int().positive(),
+  quote: z.string(),
+  pageVerified: z.boolean()
+});
+
+export const VerifiedClaimDtoSchema = z.object({
+  text: z.string(),
+  citations: z.array(VerifiedCitationDtoSchema).min(1)
+});
+
+export const ClosestPassageDtoSchema = z.object({
+  documentId: z.string().uuid(),
+  documentName: z.string(),
+  versionId: z.string().uuid(),
+  chunkId: z.string().uuid(),
+  pageNumber: z.number().int().positive(),
+  excerpt: z.string(),
+  pageVerified: z.boolean()
+});
+
+export const ChatMessageDtoSchema = z.object({
+  id: z.string().uuid(),
+  role: z.enum(["user", "assistant"]),
+  content: z.string(),
+  claims: z.array(VerifiedClaimDtoSchema).nullable(),
+  closestPassages: z.array(ClosestPassageDtoSchema).nullable(),
+  refused: z.boolean(),
+  isOutdated: z.boolean(),
+  createdAt: z.string()
+});
+
+export const ConversationSummaryDtoSchema = z.object({
+  id: z.string().uuid(),
+  title: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string()
+});
+
+export const ChatAskRequestSchema = z.object({
+  conversationId: z.string().uuid().optional(),
+  question: z.string().trim().min(1, "Question is required").max(2000)
+});
+
 export type SignupRequest = z.infer<typeof SignupRequestSchema>;
 export type LoginRequest = z.infer<typeof LoginRequestSchema>;
 export type UserDto = z.infer<typeof UserDtoSchema>;
@@ -89,3 +156,12 @@ export type PageVerificationStatus = z.infer<typeof PageVerificationStatusSchema
 export type DocumentSummary = z.infer<typeof DocumentSummarySchema>;
 export type DocumentPageStatus = z.infer<typeof DocumentPageStatusSchema>;
 export type UploadConflictResponse = z.infer<typeof UploadConflictResponseSchema>;
+export type RawModelClaim = z.infer<typeof RawModelClaimSchema>;
+export type AnswerGenerationOutput = z.infer<typeof AnswerGenerationOutputSchema>;
+export type ClaimVerificationVerdict = z.infer<typeof ClaimVerificationVerdictSchema>;
+export type VerifiedCitationDto = z.infer<typeof VerifiedCitationDtoSchema>;
+export type VerifiedClaimDto = z.infer<typeof VerifiedClaimDtoSchema>;
+export type ClosestPassageDto = z.infer<typeof ClosestPassageDtoSchema>;
+export type ChatMessageDto = z.infer<typeof ChatMessageDtoSchema>;
+export type ConversationSummaryDto = z.infer<typeof ConversationSummaryDtoSchema>;
+export type ChatAskRequest = z.infer<typeof ChatAskRequestSchema>;

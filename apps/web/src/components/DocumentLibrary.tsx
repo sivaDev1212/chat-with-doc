@@ -35,7 +35,11 @@ function StatusBadge({ status }: { status: DocumentSummary["status"] }) {
   );
 }
 
-export function DocumentLibrary() {
+interface DocumentLibraryProps {
+  onDocumentsChanged?: () => void;
+}
+
+export function DocumentLibrary({ onDocumentsChanged }: DocumentLibraryProps) {
   const [documents, setDocuments] = useState<DocumentSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -105,6 +109,7 @@ export function DocumentLibrary() {
 
       setPendingConflict(null);
       await loadDocuments();
+      onDocumentsChanged?.();
     } catch {
       setError("Network error during upload");
     } finally {
@@ -147,6 +152,7 @@ export function DocumentLibrary() {
         return next;
       });
       await loadDocuments();
+      onDocumentsChanged?.();
     } catch {
       setError("Network error during replacement upload");
     } finally {
@@ -174,6 +180,7 @@ export function DocumentLibrary() {
       return next;
     });
     await loadDocuments();
+    onDocumentsChanged?.();
   }
 
   async function togglePageDetails(documentId: string) {

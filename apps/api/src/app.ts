@@ -7,7 +7,9 @@ import { asyncHandler } from "./lib/http.js";
 import { createCsrfMiddleware } from "./middleware/csrf.js";
 import { createRateLimiters, type RateLimitConfig } from "./middleware/rate-limit.js";
 import { createRequireAuth } from "./middleware/require-auth.js";
+import type { ModelProvider } from "./providers/model-provider.js";
 import { createAuthRouter } from "./routes/auth.js";
+import { createChatRouter } from "./routes/chat.js";
 import { createDocumentsRouter } from "./routes/documents.js";
 
 export interface AppDependencies {
@@ -15,9 +17,16 @@ export interface AppDependencies {
   env: AppEnv;
   logger: Logger;
   rateLimitConfig?: RateLimitConfig;
+  modelProvider?: ModelProvider;
 }
 
-export function createApp({ pool, env, logger, rateLimitConfig }: AppDependencies): Express {
+export function createApp({
+  pool,
+  env,
+  logger,
+  rateLimitConfig,
+  modelProvider
+}: AppDependencies): Express {
   const app = express();
   app.set("trust proxy", 1);
 
@@ -42,6 +51,7 @@ export function createApp({ pool, env, logger, rateLimitConfig }: AppDependencie
 
   app.use("/api/auth", createAuthRouter(pool, env, requireAuth, authLimiter, apiLimiter));
   app.use("/api/documents", apiLimiter, createDocumentsRouter(pool, env, requireAuth));
+  app.use("/api/chat", apiLimiter, createChatRouter(pool, requireAuth, modelProvider));
 
   app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     logger.error(

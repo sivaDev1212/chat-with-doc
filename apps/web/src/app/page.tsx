@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import type { UserDto } from "@chat-with-doc/shared";
+import { ChatPanel } from "@/components/ChatPanel";
 import { DocumentLibrary } from "@/components/DocumentLibrary";
 
 interface AuthResponse {
@@ -17,6 +18,7 @@ export default function HomePage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [chatRefreshTrigger, setChatRefreshTrigger] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -174,7 +176,7 @@ export default function HomePage() {
   }
 
   return (
-    <main className="mx-auto max-w-5xl p-6">
+    <main className="mx-auto max-w-7xl p-6">
       <header className="flex items-center justify-between border-b border-slate-200 pb-4">
         <div>
           <h1 className="text-xl font-semibold text-slate-900">Chat With Your Documents</h1>
@@ -189,8 +191,13 @@ export default function HomePage() {
         </button>
       </header>
 
-      <div className="mt-6 space-y-6">
-        <DocumentLibrary />
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="lg:col-span-5">
+          <DocumentLibrary onDocumentsChanged={() => setChatRefreshTrigger((n) => n + 1)} />
+        </div>
+        <div className="lg:col-span-7">
+          <ChatPanel refreshTrigger={chatRefreshTrigger} />
+        </div>
       </div>
     </main>
   );

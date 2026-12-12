@@ -11,7 +11,7 @@
     "typecheck": "tsc -p tsconfig.eslint.json --noEmit",
     "lint": "eslint src tests vitest.config.ts",
     "test": "vitest run",
-    "eval": "echo \"Eval harness implemented in Phase 4\""
+    "eval": "corepack pnpm --filter @chat-with-doc/eval eval"
   },
   "dependencies": {
     "@chat-with-doc/shared": "workspace:*",

@@ -4,6 +4,7 @@ import type { Pool } from "pg";
 import type { Logger } from "pino";
 import type { AppEnv } from "./config/env.js";
 import { asyncHandler } from "./lib/http.js";
+import { extractSafeErrorInfo } from "./lib/safe-error.js";
 import { createCsrfMiddleware } from "./middleware/csrf.js";
 import { createRateLimiters, type RateLimitConfig } from "./middleware/rate-limit.js";
 import { createRequireAuth } from "./middleware/require-auth.js";
@@ -54,11 +55,14 @@ export function createApp({
   app.use("/api/chat", apiLimiter, createChatRouter(pool, requireAuth, modelProvider));
 
   app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+    const safe = extractSafeErrorInfo(err);
     logger.error(
       {
         method: req.method,
         path: req.path,
-        errorName: err instanceof Error ? err.name : "UnknownError"
+        errorClass: safe.errorClass,
+        providerStatus: safe.providerStatus,
+        sanitizedMessage: safe.sanitizedMessage
       },
       "Unhandled API error"
     );

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ChatAskRequestSchema } from "@chat-with-doc/shared";
 import { withUserDb } from "../db/pool.js";
 import { asyncHandler } from "../lib/http.js";
+import { extractSafeErrorInfo } from "../lib/safe-error.js";
 import type { ModelProvider } from "../providers/model-provider.js";
 import {
   getConversationMessages,
@@ -81,6 +82,11 @@ export function createChatRouter(
       } catch (err) {
         if (err instanceof ConversationNotFoundError) {
           res.status(404).json({ error: "Conversation not found" });
+          return;
+        }
+        const safe = extractSafeErrorInfo(err);
+        if (safe.providerStatus === 429 || safe.providerStatus === 503) {
+          res.status(503).json({ error: safe.userMessage });
           return;
         }
         throw err;

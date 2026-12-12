@@ -11,7 +11,7 @@
     "typecheck": "corepack pnpm -r typecheck",
     "lint": "corepack pnpm -r lint",
     "test": "corepack pnpm --filter @chat-with-doc/shared test && corepack pnpm --filter @chat-with-doc/api test && corepack pnpm --filter @chat-with-doc/web test",
-    "eval": "corepack pnpm --filter @chat-with-doc/api eval"
+    "eval": "corepack pnpm --filter @chat-with-doc/eval eval"
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",
